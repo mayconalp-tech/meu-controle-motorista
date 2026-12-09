@@ -59,8 +59,8 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px 8px}
   <div class="card metric"><small>Ganhos neste mês</small><strong id="monthIncome">R$ 0,00</strong></div>
   <div class="card metric"><small>Despesas lançadas</small><strong id="monthExpense">R$ 0,00</strong></div>
  </div>
- <div class="section-title">Saldo devedor total</div>
- <div class="card metric"><small>Valor estimado de todas as parcelas que ainda faltam</small><strong id="debtBalanceDashboard" class="red">R$ 0,00</strong></div>
+ <div class="section-title">Resumo das dívidas</div>
+ <div class="grid"><div class="card metric"><small>Saldo devedor do mês</small><strong id="monthDebtDashboard" class="red">R$ 0,00</strong></div><div class="card metric"><small>Saldo devedor total</small><strong id="debtBalanceDashboard" class="red">R$ 0,00</strong></div></div>
  <div class="section-title">Configurações diárias</div>
  <div class="card">
   <form id="settingsForm">
@@ -108,6 +108,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px 8px}
     <div><label>Categoria</label><select id="expenseCategory"><option>GNV</option><option>Manutenção</option><option>Alimentação durante trabalho</option><option>Lavagem</option><option>Pedágio/estacionamento</option><option>Outra</option></select></div>
     <div><label>Valor (R$)</label><input type="number" id="expenseAmount" min="0.01" step="0.01" required></div>
     <div><label>Observação</label><input id="expenseNote" placeholder="Opcional"></div>
+    <div class="full"><label><input type="checkbox" id="expenseUnpaid" style="width:auto"> Ainda não paguei (incluir no saldo devedor do mês)</label></div>
    </div>
    <div class="actions"><button type="submit">Salvar despesa</button></div>
   </form>
@@ -119,7 +120,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:20px 8px}
  <div class="section-title" style="margin-top:4px">Minhas dívidas</div>
  <div class="grid">
   <div class="card metric"><small>Parcelas cadastradas</small><strong id="debtCount">11</strong></div>
-  <div class="card metric"><small>Saldo devedor total</small><strong id="debtBalanceDebts" class="red">R$ 0,00</strong></div>
+  <div class="card metric"><small>Saldo devedor do mês</small><strong id="monthDebtDebts" class="red">R$ 0,00</strong></div><div class="card metric"><small>Saldo devedor total</small><strong id="debtBalanceDebts" class="red">R$ 0,00</strong></div>
  </div>
  <div class="notice" style="margin-top:12px">Marque uma parcela como paga somente depois de realizar o pagamento. O aplicativo registra o histórico neste aparelho.</div>
  <div id="debtList" class="card" style="margin-top:12px"></div>
@@ -211,11 +212,17 @@ function render(){
  const inc=monthItems(state.incomes),exp=monthItems(state.expenses);
  const totalInc=sum(inc,x=>+x.amount),totalExp=sum(exp,x=>+x.amount);
  const debtBalance=sum(state.debts.filter(d=>d.remaining>0),d=>(+d.value)*(+d.remaining));
+ const monthKey=today().slice(0,7);
+ const monthDebtExpenses=sum(exp.filter(x=>x.unpaid===true),x=>+x.amount);
+ const monthDebtInstallments=sum(state.debts.filter(d=>d.remaining>0 && d.next && d.next.slice(0,7)===monthKey),d=>+d.value);
+ const monthDebt=monthDebtExpenses+monthDebtInstallments;
  document.getElementById('dailyGoalDisplay').textContent=money(state.dailyGoal);
  document.getElementById('gnvDisplay').textContent=money(state.gnvDaily);
  document.getElementById('dailyGoalInput').value=state.dailyGoal;
  document.getElementById('gnvInput').value=state.gnvDaily;
  document.getElementById('debtBalanceDashboard').textContent=money(debtBalance);
+ document.getElementById('monthDebtDashboard').textContent=money(monthDebt);
+ document.getElementById('monthDebtDebts').textContent=money(monthDebt);
  document.getElementById('debtBalanceDebts').textContent=money(debtBalance);
  document.getElementById('monthIncome').textContent=money(totalInc);
  document.getElementById('monthExpense').textContent=money(totalExp);
@@ -226,7 +233,7 @@ function render(){
  document.getElementById('bankBalance').textContent=money(state.bank);document.getElementById('cashBalance').textContent=money(state.cash);document.getElementById('totalBalance').textContent=money(state.bank+state.cash);
  document.getElementById('paidTotal').textContent=money(sum(state.payments,x=>+x.amount));
  document.getElementById('incomeList').innerHTML=state.incomes.slice().reverse().slice(0,10).map(x=>`<div class="item"><div class="row"><div><div class="item-title">${esc(x.source)}</div><div class="item-sub">${esc(x.date)} • ${esc(x.method||'')}</div></div><div class="amount green">${money(x.amount)}</div></div>${x.note?`<div class="item-sub">${esc(x.note)}</div>`:''}</div>`).join('')||'<div class="empty">Nenhum ganho registrado ainda.</div>';
- document.getElementById('expenseList').innerHTML=state.expenses.slice().reverse().slice(0,8).map(x=>`<div class="item row"><div><div class="item-title">${esc(x.category)}</div><div class="item-sub">${esc(x.date)} ${x.note?'• '+esc(x.note):''}</div></div><div class="amount red">− ${money(x.amount)}</div></div>`).join('')||'<div class="empty">Nenhuma despesa registrada.</div>';
+ document.getElementById('expenseList').innerHTML=state.expenses.slice().reverse().slice(0,8).map(x=>`<div class="item row"><div><div class="item-title">${esc(x.category)}</div><div class="item-sub">${esc(x.date)} ${x.note?'• '+esc(x.note):''} ${x.unpaid===true?'• Ainda não paga':''}</div></div><div class="amount red">− ${money(x.amount)}</div></div>`).join('')||'<div class="empty">Nenhuma despesa registrada.</div>';
  const upcoming=state.debts.filter(d=>d.remaining>0 && d.status!=='Dezembro pago' && d.status!=='Começa em janeiro').sort((a,b)=>(a.next||'').localeCompare(b.next||'')).slice(0,5);
  document.getElementById('upcoming').innerHTML=upcoming.map(d=>`<div class="item row"><div><div class="item-title">${esc(d.name)}</div><div class="item-sub">${esc(d.due)} • ${d.next?esc(d.next):''}</div></div><div class="amount">${money(d.value)}</div></div>`).join('')||'<div class="empty">Nenhum vencimento próximo cadastrado.</div>';
  document.getElementById('debtCount').textContent=state.debts.filter(d=>d.remaining>0).length;
@@ -236,7 +243,7 @@ function render(){
 function openPay(id){const d=state.debts.find(x=>x.id===id);if(!d)return;document.getElementById('payDebtId').value=id;document.getElementById('payDescription').textContent=d.name+' • parcela de '+money(d.value);document.getElementById('payAmount').value=d.value;document.getElementById('payDate').value=today();document.getElementById('payDialog').showModal()}
 document.getElementById('incomeDate').value=today();document.getElementById('expenseDate').value=today();document.getElementById('payDate').value=today();
 document.getElementById('incomeForm').addEventListener('submit',e=>{e.preventDefault();state.incomes.push({id:crypto.randomUUID(),date:incomeDate.value,source:incomeSource.value,amount:+incomeAmount.value,method:incomeMethod.value,note:incomeNote.value});e.target.reset();incomeDate.value=today();save();alert('Ganho registrado!')});
-document.getElementById('expenseForm').addEventListener('submit',e=>{e.preventDefault();state.expenses.push({id:crypto.randomUUID(),date:expenseDate.value,category:expenseCategory.value,amount:+expenseAmount.value,note:expenseNote.value});e.target.reset();expenseDate.value=today();save();alert('Despesa registrada!')});
+document.getElementById('expenseForm').addEventListener('submit',e=>{e.preventDefault();state.expenses.push({id:crypto.randomUUID(),date:expenseDate.value,category:expenseCategory.value,amount:+expenseAmount.value,note:expenseNote.value,unpaid:document.getElementById('expenseUnpaid').checked});e.target.reset();expenseDate.value=today();save();alert('Despesa registrada!')});
 document.getElementById('debtForm').addEventListener('submit',e=>{e.preventDefault();state.debts.push({id:crypto.randomUUID(),name:debtName.value,value:+debtValue.value,due:debtDue.value,remaining:+debtRemaining.value,next:debtDate.value,status:'Pendente',note:''});e.target.reset();save();alert('Dívida adicionada!')});
 document.getElementById('payForm').addEventListener('submit',e=>{e.preventDefault();const id=payDebtId.value,d=state.debts.find(x=>x.id===id),amount=+payAmount.value;if(!d)return;if(amount<=0){alert('Informe um valor válido.');return}
  state.payments.push({id:crypto.randomUUID(),debtId:id,name:d.name,date:payDate.value,amount,note:payNote.value});
